@@ -3,19 +3,42 @@
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail() { printf 'Ubuntu: %s\n' "$*" >&2; exit 1; }
-usage='usage: ubuntu.sh plan|apply|check [--desktop]'
-[[ $# == 1 || ( $# == 2 && $2 == --desktop ) ]] || fail "$usage"
+usage='usage: ubuntu.sh plan|apply|check [--headless|--desktop|--desktop-with-1password]'
+(( $# == 1 || $# == 2 )) || fail "$usage"
 mode=$1
 base=(ca-certificates curl gpg unzip)
-packages=(tailscale 1password-cli libpulse0 libgl1 libegl1 libx11-6 libx11-xcb1
-  libxcb1 libxcb-cursor0 libxkbcommon-x11-0 libxrender1 libxi6 libxrandr2
-  libxcomposite1 libxcursor1 libxtst6 libasound2t64 libnss3 libvulkan1)
+# Flutter archives, Go's cgo, and native Python dependencies. Git comes from Home Manager.
+packages=(tailscale 1password-cli xz-utils zip libglu1-mesa build-essential pkg-config
+  libssl-dev libffi-dev zlib1g-dev libsqlite3-dev libbz2-dev liblzma-dev libreadline-dev)
+# Android Emulator and headless Chromium share the X11 and audio libraries.
+packages+=(libpulse0 libgl1 libegl1 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0
+  libxkbcommon-x11-0 libxrender1 libxi6 libxrandr2 libxcomposite1 libxcursor1
+  libxtst6 libasound2t64 libnss3 libvulkan1 libatk-bridge2.0-0t64 libatk1.0-0t64
+  libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64
+  libnspr4 libpango-1.0-0 libxdamage1 libxext6 libxfixes3 libxkbcommon0
+  libfontconfig1 libfreetype6 fonts-liberation fonts-noto-cjk fonts-noto-color-emoji)
 desktop=false
-if [[ ${2:-} == --desktop ]]; then desktop=true; packages+=(1password); fi
+if (( $# == 1 )); then
+  # Detect installed sessions even when provisioning remotely over SSH.
+  for session in /usr/share/{xsessions,wayland-sessions}/*.desktop; do
+    if [[ -f $session ]]; then desktop=true; break; fi
+  done
+else
+  case "$2" in
+    --headless) ;;
+    --desktop) desktop=true ;;
+    --desktop-with-1password) desktop=true; packages+=(1password) ;;
+    *) fail "$usage" ;;
+  esac
+fi
 case "$mode" in
   plan)
     printf 'Ubuntu 24.04 amd64 / apt (sudo): %s\n' "${base[*]} ${packages[*]}"
-    if [[ $desktop == true ]]; then printf 'ChatGPT Desktop (公式 .deb)\n'; fi
+    if [[ $desktop == true ]]; then
+      printf 'ChatGPT Desktop (公式 .deb)\n'
+    else
+      printf 'GUI アプリは追加しません。\n'
+    fi
     exit 0 ;;
   apply|check) ;;
   *) fail "$usage" ;;

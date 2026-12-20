@@ -8,24 +8,37 @@ Appleシリコン Mac と Ubuntu 24.04 LTS（x86_64）に、開発用 Agent の�
 |---|---|---|
 | [Rex](https://www.superlogical.com/rex/docs/installation) | 公式 DMG のアプリと公式 flake の CLI | [公式 flake](https://www.superlogical.com/rex/docs/linux/installation) の CLI。サーバーの自動起動は無効 |
 | Claude Code、Codex CLI | Nix | Nix |
-| ChatGPT | Homebrew の `chatgpt` | `--desktop` で[公式 .deb](https://learn.chatgpt.com/docs/linux/linux-app) |
+| ChatGPT デスクトップ | Homebrew の `chatgpt` | デスクトップ環境を検出したら[公式 .deb](https://learn.chatgpt.com/docs/linux/linux-app) |
+| Claude デスクトップ、Google Chrome、OrbStack | Homebrew の Cask | 追加しない |
 | Tailscale | Homebrew の `tailscale-app` | 公式 apt リポジトリ |
-| Xcode、iOS Simulator | Mac App Store、iOS ランタイム、専用ユーザーの iPhone 1 台 | macOS 専用 |
-| Android Emulator | SDK 35、Google APIs、arm64-v8a | SDK 35、Google APIs、x86_64 |
-| 1Password | デスクトップアプリと `op` | `op`。デスクトップアプリは `--desktop` で追加 |
+| Xcode、iOS Simulator、SwiftLint | Mac App Store、iOS ランタイム、専用ユーザーの iPhone 1 台、Homebrew | 追加しない |
+| Android Emulator | API 35、Google APIs、arm64-v8a | API 35、Google APIs、x86_64 |
+| 1Password | デスクトップアプリと `op` | `op`。デスクトップアプリは `--desktop-with-1password` で追加 |
 
 `mobile` が既定です。最小限の環境だけを作る場合は管理者用のアプリ導入を省略できます。
 
 | Agent のプロファイル | 内容 |
 |---|---|
 | `minimal` | Git、ripgrep、fd、jq、Home Manager |
-| `frontend` | `minimal` と Node.js 24、pnpm、Rex CLI、Claude Code、Codex CLI |
-| `mobile` | `frontend` と JDK 21、Android SDK・Emulator・AVD、Mac では iPhone Simulator の準備 |
+| `frontend` | `minimal` に下表の共通開発ツールを追加 |
+| `mobile` | `frontend` に Flutter、Dart、Maestro、JDK 21、Android SDK・Emulator・AVD を追加。Mac には Ruby、Bundler、CocoaPods と iPhone Simulator を用意 |
+
+### 共通開発ツール
+
+| 用途 | ツール |
+|---|---|
+| 開発と検査 | GitHub CLI、ghq、yq、tmux、tree、unzip、actionlint、ShellCheck、Gitleaks。curl は Mac 標準または Ubuntu の apt |
+| Agent・Web | Rex CLI、Claude Code、Codex CLI、Node.js 24、pnpm、agent-browser、Playwright とテスト用ブラウザ |
+| 言語 | mise、Python 3.12、uv、Go |
+| クラウド | AWS CLI v2、AWS CDK CLI、Google Cloud CLI、k9s、OpenTofu、Terraform |
+
+Home Manager は `home.nix` の設定から `~/.config/mise/config.toml` を生成します。mise は Terraform 1.17.3、OpenTofu 1.13.2、`mobile` では Flutter 3.47.8 stable と同梱の Dart を専用ユーザーに導入します。これらの実体は Nix store の外に置きます。他の共通 CLI は原則として `flake.lock` の Nix パッケージで固定します。
 
 ## 1. 準備する
 
 - 管理者と非管理者の `agent` を分けます。専用ユーザーのホームは Mac が `/Users/agent`、Linux が `/home/agent` です。sudo や Nix の `trusted-users` 権限を Agent に与えないでください。
-- [Nix](https://nix.dev/install-nix) をマルチユーザー構成で導入し、両方のログインシェルから利用可能にします。Mac は macOS 26 以降を想定し、管理者が [Homebrew](https://brew.sh/) を `/opt/homebrew` に導入します。Xcode とエミュレーター用の十分な空き容量を確保してください。
+- [Nix](https://nix.dev/install-nix) をマルチユーザー構成で導入し、両方のログインシェルから利用可能にします。Mac は macOS 26 以降を想定しています。Xcode、Flutter、ブラウザ、エミュレーター用の空き容量を確保してください。
+- 専用ユーザーに既存の mise 設定がある場合は内容を確認してください。Home Manager と競合したファイルは自動で上書きしません。
 - 各ユーザーが確認済みの同一コミットをそれぞれ取得し、リポジトリのルートで実行します。管理者が実行するコピーは Agent から書き換えられない場所に置きます。スクリプト全体を sudo で実行しないでください。
 
 事前確認のみなら次のコマンドを実行します。インストールや Nix のビルドは始まりません。
@@ -37,21 +50,24 @@ bash setup.sh agent plan mobile
 
 ## 2. 管理者が共通アプリを入れる
 
-Mac または GUI のない Ubuntu では次の 2 行を実行します。
+両 OS とも管理者の対話端末で実行します。
 
 ```bash
 bash setup.sh admin apply
 bash setup.sh admin check
 ```
 
-Ubuntu Desktop で ChatGPT と 1Password の GUI も必要な場合はこちらを使います。デスクトップ環境自体はインストールしません。
+Ubuntu では X11 または Wayland のセッション定義からデスクトップの有無を判定します。SSH からも同じ判定を行います。明示する場合は `plan`、`apply`、`check` に同じオプションを付けてください。デスクトップ環境自体は導入しません。
 
-```bash
-bash setup.sh admin apply --desktop
-bash setup.sh admin check --desktop
-```
+| Ubuntu のオプション | 追加する GUI |
+|---|---|
+| 指定なし | デスクトップ環境なら ChatGPT |
+| `--headless` | なし |
+| `--desktop` | ChatGPT |
+| `--desktop-with-1password` | ChatGPT と 1Password |
 
-- **Mac** では [mas](https://github.com/mas-cli/mas) を使います。初回は管理者が App Store で Xcode を「入手」してから再実行します。既存の `/Applications/Xcode.app` は再利用します。必要な場合は対話端末でライセンスを読み、初期セットアップを承認します。利用できる iOS ランタイムがなければ `xcodebuild -downloadPlatform iOS` が取得します。システム全体の `xcode-select` は変更しません。
+- **Mac の準備**では Command Line Tools が必要な場合に Apple のインストール画面を開きます。完了後に `admin apply` を再実行してください。Git の取得に先に必要な場合は `xcode-select --install` で開始できます。`/opt/homebrew` がなければ [Homebrew](https://brew.sh/) の公式インストーラーの SHA-256 を検証してから起動します。
+- **Mac の Xcode** は [mas](https://github.com/mas-cli/mas) で取得します。初回は管理者が App Store で Xcode を「入手」してから再実行します。既存の `/Applications/Xcode.app` は再利用します。必要な場合は対話端末でライセンスを読み、初期セットアップを承認します。利用できる iOS ランタイムがなければ `xcodebuild -downloadPlatform iOS` が取得します。その後 SwiftLint を導入します。システム全体の `xcode-select` は変更しません。
 - **Ubuntu** では sudo で apt の署名鍵とリポジトリ、必要なライブラリを追加します。署名鍵のハッシュ不一致や既存設定との競合時は停止します。パッケージによりデーモンが起動する場合があります。KVM を利用できることと `agent` の `/dev/kvm` へのアクセスを確認してください。グループの変更は行いません。
 
 ## 3. 専用ユーザーで適用する
@@ -63,14 +79,19 @@ bash setup.sh agent apply mobile
 bash setup.sh agent check mobile
 ```
 
-ログインシェルで Home Manager の環境変数を使うには、以下を一度読み込みます。既存のシェル設定は自動で書き換えません。
+新しいシェルや Agent の起動スクリプトで次の環境設定を読み込みます。mise の shims、Android SDK、Mac の Homebrew へのパスが有効になります。既存のシェル設定は自動で書き換えません。
 
 ```bash
 . "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
+mise ls
+playwright --version
+flutter doctor
 emulator -list-avds
 ```
 
-- [Android SDK](https://developer.android.com/tools/sdkmanager) は `~/.local/share/agent-nix/android-sdk` に配置し、`agent_api35` を作成します。同名で異なる AVD があれば停止します。起動例は `emulator -avd agent_api35 -no-window -no-audio` です。
+- [Android SDK](https://developer.android.com/tools/sdkmanager) は `~/.local/share/agent-nix/android-sdk` に配置します。CLI Tools、adb、Platform 35、Build-Tools 35.0.0、Emulator と Google APIs のイメージを用意し、`agent_api35` を作成します。同名で異なる AVD があれば停止します。起動例は `emulator -avd agent_api35 -no-window -no-audio` です。
+- Ubuntu の agent-browser は Playwright に付属する Chromium を利用します。Mac では Google Chrome を利用できます。Nix 版 Playwright のブラウザは読み取り専用です。動作確認には `playwright screenshot about:blank /tmp/blank.png` を使います。プロジェクトが別の Playwright を指定する場合は、そのディレクトリで `pnpm exec playwright install chromium` を実行してください。
+- 言語のバージョンを案件で切り替える場合は、設定を確認してから `mise install` と `mise exec -- <コマンド>` を使います。
 - Mac では利用可能な最新の iOS ランタイムに iPhone があれば再利用します。なければ対応機種を 1 台作成します。確認には `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun simctl list devices available` を使います。Simulator の起動や GUI 操作は行いません。
 - 中断した場合は原因を解消し、同じコマンドを再実行します。Home Manager の切り替え後に SDK の導入が失敗しても、適用済みの CLI は残ります。
 

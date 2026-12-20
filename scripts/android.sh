@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare an Android Emulator without booting it. Requires Java and Android CLI tools.
+# Prepare Android Build-Tools and an Emulator without booting it.
 set -euo pipefail
 
 fail() { printf 'Android: %s\n' "$*" >&2; exit 1; }
@@ -27,10 +27,12 @@ image="system-images;android-35;google_apis;$abi"
 avd="$ANDROID_AVD_HOME/$name.avd"
 ini="$ANDROID_AVD_HOME/$name.ini"
 emulator="$ANDROID_HOME/emulator/emulator"
+build_version=35.0.0
+build_tools="$ANDROID_HOME/build-tools/$build_version"
 
 # Fail before mkdir or sdkmanager if any destination could escape the user's home.
 [[ $HOME == /* && $HOME != / && -d $HOME ]] || fail 'HOME が不正です。'
-for dir in "$ANDROID_HOME" "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"; do
+for dir in "$ANDROID_HOME" "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" "$build_tools"; do
   [[ $dir == "$HOME"/* && $dir/ != */../* ]] || fail "HOME 配下を指定してください: $dir"
   while [[ $dir != "$HOME" ]]; do
     [[ ! -L $dir ]] || fail "保存先がシンボリックリンクです: $dir"
@@ -55,10 +57,12 @@ missing_packages() {
   [[ -x $ANDROID_HOME/platform-tools/adb ]] || missing+=(platform-tools)
   [[ -x $emulator ]] || missing+=(emulator)
   [[ -s $ANDROID_HOME/platforms/android-35/android.jar ]] || missing+=('platforms;android-35')
+  [[ -x $build_tools/aapt2 && -x $build_tools/apksigner && -x $build_tools/zipalign ]] ||
+    missing+=("build-tools;$build_version")
   [[ -s $ANDROID_HOME/$sysdir/system.img ]] || missing+=("$image")
 }
 missing_packages
-printf 'Android SDK: %s\nAVD: %s (%s)\n' "$ANDROID_HOME" "$name" "$image"
+printf 'Android SDK: %s\nBuild-Tools: %s\nAVD: %s (%s)\n' "$ANDROID_HOME" "$build_version" "$name" "$image"
 if (( ${#missing[@]} )); then
   printf '未導入: %s\n' "${missing[@]}"
 fi
@@ -86,6 +90,8 @@ fi
 matches_avd || fail 'AVD が未作成、または指定したイメージと一致しません。'
 if [[ $mode == check ]]; then
   "$ANDROID_HOME/platform-tools/adb" version
+  "$build_tools/aapt2" version
+  "$build_tools/apksigner" version
   "$emulator" -list-avds | grep -Fx "$name" >/dev/null || fail 'エミュレータが AVD を認識しません。'
   "$emulator" -accel-check || fail 'ハードウェア仮想化とアクセス権限を確認してください。'
 fi

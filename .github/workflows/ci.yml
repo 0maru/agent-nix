@@ -37,6 +37,18 @@ jobs:
           test "$(nix eval --impure --raw --expr builtins.currentSystem)" = "$SYSTEM"
           bash scripts/nix.sh check
           out=$(bash scripts/nix.sh build "mobile-$SYSTEM" --no-link --print-out-paths)
-          for tool in node pnpm claude codex; do "$out/home-path/bin/$tool" --version; done
+          bash scripts/profile.sh check-bin mobile "$out/home-path/bin"
+          export PATH="$out/home-path/bin:$PATH"
+          for tool in node pnpm claude codex agent-browser playwright aws cdk gcloud; do
+            "$out/home-path/bin/$tool" --version
+          done
           "$out/home-path/bin/rex" version
           "$out/home-path/bin/java" -version
+          if [[ "$SYSTEM" == x86_64-linux ]]; then
+            # Exercise the bundled browser without relying on the runner's Chrome.
+            . "$out/home-path/etc/profile.d/hm-session-vars.sh"
+            test -x "$AGENT_BROWSER_EXECUTABLE_PATH"
+            playwright screenshot --browser chromium about:blank "$RUNNER_TEMP/blank.png"
+            agent-browser open about:blank
+            agent-browser close
+          fi

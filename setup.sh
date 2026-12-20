@@ -3,7 +3,7 @@
 set -euo pipefail
 usage() {
   cat >&2 <<'HELP'
-bash setup.sh admin plan|apply|check [--desktop]    # --desktop is Ubuntu-only
+bash setup.sh admin plan|apply|check [--headless|--desktop|--desktop-with-1password]  # Ubuntu flags
 bash setup.sh agent plan|apply|check [minimal|frontend|mobile]
 HELP
   exit 2
@@ -31,6 +31,7 @@ if [[ $role == admin ]]; then
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
     /bin/bash scripts/mac.sh "$mode"
     /bin/bash scripts/apple.sh "$mode"
+    /bin/bash scripts/mac.sh "$mode" --after-xcode
   else
     shift 2
     /bin/bash scripts/ubuntu.sh "$mode" "$@"
@@ -43,10 +44,9 @@ case "$profile" in minimal|frontend|mobile) ;; *) usage ;; esac
 name="$profile-$system"
 printf 'Home Manager: %s (%s)\n' "$name" "$expected_home"
 if [[ $mode == plan ]]; then
-  printf 'git, ripgrep, fd, jq, home-manager\n'
-  if [[ $profile != minimal ]]; then printf 'Rex CLI, Claude Code, Codex CLI, Node.js, pnpm\n'; fi
+  bash scripts/profile.sh plan "$profile"
   if [[ $profile == mobile ]]; then
-    printf 'JDK 21, Android SDK tools, Emulator, Google APIs API 35, AVD agent_api35\n'
+    printf 'JDK 21, Android SDK Platform 35, Build-Tools 35.0.0, adb, Emulator, Google APIs API 35, AVD agent_api35\n'
     if [[ $system == aarch64-darwin ]]; then printf 'iOS Simulator の iPhone を確認・作成\n'; fi
   fi
   exit 0
@@ -63,13 +63,7 @@ fi
 bin=$HOME/.nix-profile/bin
 [[ -x "$bin/home-manager" ]] || bin=$HOME/.local/state/nix/profiles/profile/bin
 export PATH="$bin:$PATH"
-tools=(git rg fd jq home-manager)
-if [[ $profile != minimal ]]; then tools+=(node pnpm rex claude codex); fi
-if [[ $profile == mobile ]]; then tools+=(java unzip); fi
-for tool in "${tools[@]}"; do
-  [[ -x "$bin/$tool" ]] || die "$tool が見つかりません。選択したプロファイルを確認してください。"
-done
-printf 'CLI: %s\n' "${tools[*]}"
+bash scripts/profile.sh "$mode" "$profile" "$bin"
 if [[ $profile == mobile ]]; then
   export ANDROID_HOME="$HOME/.local/share/agent-nix/android-sdk"
   unset JAVA_HOME ANDROID_SDK_ROOT ANDROID_AVD_HOME ANDROID_USER_HOME

@@ -2,10 +2,13 @@
 # Administrator's installation pass. No sign-in, VPN enrolment or app launch.
 set -euo pipefail
 die() { printf 'mac: %s\n' "$*" >&2; exit 1; }
-[[ $# == 1 ]] || die 'usage: mac.sh plan|apply|check'
-case "$1" in plan|apply|check) mode=$1 ;; *) die 'usage: mac.sh plan|apply|check' ;; esac
+usage() { die 'usage: mac.sh plan|apply|check [--after-xcode]'; }
+[[ $# == 1 || ( $# == 2 && $2 == --after-xcode ) ]] || usage
+case "$1" in plan|apply|check) mode=$1 ;; *) usage ;; esac
 
-bin=/opt/homebrew/bin
+prefix=/opt/homebrew
+bin="$prefix/bin"
+clt=/Library/Developer/CommandLineTools
 apps=/Applications
 brew="$bin/brew"
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$bin"
@@ -14,8 +17,34 @@ export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
 if [[ "$mode" != plan ]]; then
   [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || die 'Appleシリコンの Mac が必要です。'
   [[ "$(id -u)" != 0 ]] || die 'root では実行できません。'
-  [[ -x "$brew" ]] || die 'Appleシリコン用の Homebrew を先に導入してください。'
 fi
+
+# Homebrew's installer can switch xcode-select if it has to install CLT.
+# Prepare CLT separately so a pre-existing Xcode selection is left intact.
+ensure_developer_tools() {
+  if [[ -x "$clt/usr/bin/git" ]]; then return; fi
+  if [[ -x "$brew" ]] && xcode-select -p >/dev/null 2>&1 && xcrun --find git >/dev/null 2>&1; then
+    return
+  fi
+  [[ "$mode" == apply ]] || die 'Xcode Command Line Tools が必要です。'
+  xcode-select --install || die 'Xcode Command Line Tools を手動で導入してください。'
+  die 'Apple のダイアログでインストールを完了してから admin apply を再実行してください。'
+}
+
+install_homebrew() (
+  local work
+  local rev=6e00322e1cb8d4a9f048a35857771ab8a3f4eb00
+  local brew_sha=1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b
+  [[ ! -e "$prefix" && ! -L "$prefix" ]] || die "既存の $prefix を手動で確認してください。"
+  [[ -t 0 ]] || die 'Homebrew の初回導入は管理者が対話端末で実行してください。'
+  work=$(mktemp -d /private/tmp/agent-nix-brew.XXXXXXXX)
+  trap 'rm -f "$work/install.sh"; rmdir "$work"' EXIT
+  curl -q --fail --show-error --silent --location --proto '=https' --proto-redir '=https' \
+    --output "$work/install.sh" "https://raw.githubusercontent.com/Homebrew/install/$rev/install.sh"
+  printf '%s  %s\n' "$brew_sha" "$work/install.sh" | shasum -a 256 -c - ||
+    die 'Homebrew インストーラーの SHA-256 が一致しません。'
+  INTERACTIVE=1 /bin/bash "$work/install.sh"
+)
 
 # Check artifacts first, including standalone and App Store installations.
 # If Homebrew records a package with no usable artifact, leave repair to its owner.
@@ -82,8 +111,24 @@ install_rex() (
   [[ ! -e "$stage/Rex.app" ]] || die 'Rex.app を配置できませんでした。'
 )
 
+if [[ "${2:-}" == --after-xcode ]]; then
+  export DEVELOPER_DIR="$apps/Xcode.app/Contents/Developer"
+  ensure_package --formula swiftlint "$bin/swiftlint"
+  exit 0
+fi
+
+if [[ "$mode" == plan ]]; then
+  printf '%s\n' 'Xcode Command Line Tools と Homebrew を確認し、未導入の場合は管理者の承認後に導入します。'
+else
+  ensure_developer_tools
+  if [[ ! -x "$brew" && "$mode" == apply ]]; then install_homebrew; fi
+  [[ -x "$brew" ]] || die "Homebrew が $bin に見つかりません。"
+fi
 ensure_package --formula mas "$bin/mas"
 ensure_package --formula jq "$bin/jq"
+ensure_package --cask google-chrome "$apps/Google Chrome.app"
+ensure_package --cask orbstack "$apps/OrbStack.app"
+ensure_package --cask claude "$apps/Claude.app"
 ensure_package --cask chatgpt "$apps/ChatGPT.app"
 ensure_package --cask tailscale-app "$apps/Tailscale.app"
 ensure_package --cask 1password "$apps/1Password.app"
