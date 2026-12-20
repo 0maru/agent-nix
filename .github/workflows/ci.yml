@@ -29,17 +29,14 @@ jobs:
         run: bash tests/run.sh
       - name: Check scripts and scan for secrets
         if: runner.os == 'Linux'
-        run: |
-          nix develop .#ci -c shellcheck -S warning setup.sh scripts/*.sh tests/*.sh
-          nix develop .#ci -c actionlint
-          nix develop .#ci -c gitleaks git --redact
+        run: bash scripts/nix.sh lint
       - name: Build all three profiles on the target architecture
         env:
           SYSTEM: ${{ matrix.system }}
         run: |
           test "$(nix eval --impure --raw --expr builtins.currentSystem)" = "$SYSTEM"
-          nix flake check --no-update-lock-file
-          out=$(nix build --no-update-lock-file --no-link --print-out-paths ".#checks.$SYSTEM.home-mobile")
+          bash scripts/nix.sh check
+          out=$(bash scripts/nix.sh build "mobile-$SYSTEM" --no-link --print-out-paths)
           for tool in node pnpm claude codex; do "$out/home-path/bin/$tool" --version; done
           "$out/home-path/bin/rex" version
           "$out/home-path/bin/java" -version

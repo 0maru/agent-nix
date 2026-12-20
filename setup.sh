@@ -56,8 +56,7 @@ export USER=agent
 if [[ $mode == apply ]]; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  nix --extra-experimental-features 'nix-command flakes' build --no-update-lock-file \
-    --out-link "$tmp/generation" ".#homeConfigurations.$name.activationPackage"
+  bash scripts/nix.sh build "$name" --out-link "$tmp/generation"
   "$tmp/generation/activate"
 fi
 

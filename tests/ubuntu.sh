@@ -44,7 +44,7 @@ case "${0##*/}" in
   gpg) cp "$6" "$5" ;;
   sha256sum)
     read -r hash file
-    [[ ${bad_hash:-no} == no && ${#hash} == 64 && -s $file ]]
+    [[ ${bad_hash:-no} == no && ${#hash} == 64 && -s $file ]] || exit 1
     grep -q '^https://' "$file" ;;
   *) exit 1 ;;
 esac

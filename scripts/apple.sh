@@ -38,8 +38,8 @@ if ! "$build" -checkFirstLaunchStatus; then
   /usr/bin/codesign --verify -R='anchor apple and identifier "com.apple.dt.Xcode"' "$app" ||
     die 'Xcode の署名を確認できません。'
   printf '%s\n' 'ライセンスの確認と初期セットアップを sudo で実行します。内容を読んで判断してください。'
-  /usr/bin/sudo "$build" -license
-  /usr/bin/sudo "$build" -runFirstLaunch
+  /usr/bin/sudo "$build" -license || die 'ライセンスの確認を完了できませんでした。'
+  /usr/bin/sudo "$build" -runFirstLaunch || die '初期セットアップに失敗しました。'
   "$build" -checkFirstLaunchStatus || die 'Xcode の初期セットアップが未完了です。'
 fi
 "$build" -version
@@ -53,10 +53,10 @@ ios_runtime() {
     | sort_by(.version | split(".") | map(tonumber))
     | last | .identifier // empty'
 }
-runtime=$(ios_runtime)
+runtime=$(ios_runtime) || die 'iOS ランタイムを列挙できません。'
 if [[ -z "$runtime" && "$1" == apply ]]; then
-  "$build" -downloadPlatform iOS
-  runtime=$(ios_runtime)
+  "$build" -downloadPlatform iOS || die 'ランタイムを取得できませんでした。'
+  runtime=$(ios_runtime) || die 'iOS ランタイムを列挙できません。'
 fi
 [[ -n "$runtime" ]] || die '利用可能な iOS ランタイムがありません。Xcode の設定でコンポーネントを確認してください。'
 printf 'iOS Simulator: %s\n' "$runtime"

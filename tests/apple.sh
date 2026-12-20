@@ -22,7 +22,7 @@ case "$cmd $*" in
   "uname -m") echo arm64 ;;
   "id -u") echo 501 ;;
   "mas install 497799835")
-    [[ ! -f signed-out ]]
+    [[ ! -f signed-out ]] || exit 1
     mkdir -p "$DEVELOPER_DIR/usr/bin"
     ln -s "$tmp/fixture" "$DEVELOPER_DIR/usr/bin/xcodebuild" ;;
   "codesign --verify "*) [[ ! -f unsigned ]] ;;
@@ -33,7 +33,7 @@ case "$cmd $*" in
   "xcodebuild -runFirstLaunch") touch ready ;;
   "xcodebuild -downloadPlatform iOS") touch installed ;;
   "xcrun simctl list runtimes -j")
-    [[ ! -f broken ]]
+    [[ ! -f broken ]] || exit 1
     if [[ -f installed ]]; then
       printf '%s\n' '{"runtimes":[
         {"isAvailable":true,"version":"18.10","identifier":"com.apple.CoreSimulator.SimRuntime.iOS-18-10",
@@ -60,7 +60,7 @@ chmod +x fixture
 for tool in id uname mas sudo codesign xcrun; do ln -s fixture "$tool"; done
 
 run() { bash test.sh "$@" >output 2>&1 || { cat output >&2; exit 1; }; }
-reject() { if bash test.sh "$@" >output 2>&1; then echo "unexpected success: $*" >&2; exit 1; fi; }
+reject() { if bash test.sh "$@" >output 2>&1; then cat calls output >&2; echo "unexpected success at line ${BASH_LINENO[0]}: $*" >&2; exit 1; fi; }
 run plan
 reject unknown
 [[ ! -s calls ]]

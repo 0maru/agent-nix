@@ -85,8 +85,10 @@ emulator -list-avds
 
 ```bash
 bash tests/run.sh
-nix --extra-experimental-features 'nix-command flakes' flake check --all-systems --no-build --no-update-lock-file
-nix --extra-experimental-features 'nix-command flakes' flake check --no-update-lock-file
+bash scripts/nix.sh check --all-systems --no-build
+bash scripts/nix.sh check
 ```
+
+SHA-256 形式の Git リポジトリに対応するため、Nix には `flake.nix`、`flake.lock`、`home.nix` の 3 ファイルだけを一時ディレクトリから渡します。
 
 オフラインテストはインストーラーをモック化し、再実行、破損したファイル、同意の拒否、既存データとの競合を確認します。CI は各 OS で Home Manager の 3 構成をビルドします。実機への適用、App Store の操作、エミュレーターの起動はテストに含まれません。
