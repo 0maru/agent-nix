@@ -1,0 +1,45 @@
+name: Validate agent environments
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            system: x86_64-linux
+          - os: macos-26
+            system: aarch64-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - name: Check installer logic without installing applications
+        run: bash tests/run.sh
+      - name: Check scripts and scan for secrets
+        if: runner.os == 'Linux'
+        run: |
+          nix develop .#ci -c shellcheck -S warning setup.sh scripts/*.sh tests/*.sh
+          nix develop .#ci -c actionlint
+          nix develop .#ci -c gitleaks git --redact
+      - name: Build all three profiles on the target architecture
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          test "$(nix eval --impure --raw --expr builtins.currentSystem)" = "$SYSTEM"
+          nix flake check --no-update-lock-file
+          out=$(nix build --no-update-lock-file --no-link --print-out-paths ".#checks.$SYSTEM.home-mobile")
+          for tool in node pnpm claude codex; do "$out/home-path/bin/$tool" --version; done
+          "$out/home-path/bin/rex" version
+          "$out/home-path/bin/java" -version

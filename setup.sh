@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Run this from the reviewed checkout owned by the respective user.
+set -euo pipefail
+usage() {
+  cat >&2 <<'HELP'
+bash setup.sh admin plan|apply|check [--desktop]    # --desktop is Ubuntu-only
+bash setup.sh agent plan|apply|check [minimal|frontend|mobile]
+HELP
+  exit 2
+}
+die() { printf 'agent-nix: %s\n' "$*" >&2; exit 1; }
+[[ $# -ge 2 && $# -le 3 ]] || usage
+role=$1
+mode=$2
+case "$mode" in plan|apply|check) ;; *) usage ;; esac
+cd "$(dirname "$0")"
+case "$(uname -s)/$(uname -m)" in
+  Darwin/arm64) system=aarch64-darwin; expected_home=/Users/agent ;;
+  Linux/x86_64) system=x86_64-linux; expected_home=/home/agent ;;
+  *) die 'Appleシリコンの macOS または x86_64 Linux が必要です。' ;;
+esac
+if [[ $mode != plan ]]; then
+  [[ $EUID != 0 ]] || die 'スクリプト全体を sudo で実行しないでください。'
+fi
+if [[ $role == admin ]]; then
+  if [[ $mode != plan && $(id -un) == agent ]]; then
+    die 'OS の変更は別の管理者アカウントで実行してください。'
+  fi
+  if [[ $system == aarch64-darwin ]]; then
+    [[ $# == 2 ]] || usage
+    export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
+    /bin/bash scripts/mac.sh "$mode"
+    /bin/bash scripts/apple.sh "$mode"
+  else
+    shift 2
+    /bin/bash scripts/ubuntu.sh "$mode" "$@"
+  fi
+  exit 0
+fi
+[[ $role == agent ]] || usage
+profile=${3-mobile}
+case "$profile" in minimal|frontend|mobile) ;; *) usage ;; esac
+name="$profile-$system"
+printf 'Home Manager: %s (%s)\n' "$name" "$expected_home"
+if [[ $mode == plan ]]; then
+  printf 'git, ripgrep, fd, jq, home-manager\n'
+  if [[ $profile != minimal ]]; then printf 'Rex CLI, Claude Code, Codex CLI, Node.js, pnpm\n'; fi
+  if [[ $profile == mobile ]]; then
+    printf 'JDK 21, Android SDK tools, Emulator, Google APIs API 35, AVD agent_api35\n'
+    if [[ $system == aarch64-darwin ]]; then printf 'iOS Simulator の iPhone を確認・作成\n'; fi
+  fi
+  exit 0
+fi
+[[ $(id -un) == agent && $HOME == "$expected_home" ]] || die "専用ユーザー agent と $expected_home が必要です。"
+export USER=agent
+if [[ $mode == apply ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  nix --extra-experimental-features 'nix-command flakes' build --no-update-lock-file \
+    --out-link "$tmp/generation" ".#homeConfigurations.$name.activationPackage"
+  "$tmp/generation/activate"
+fi
+
+bin=$HOME/.nix-profile/bin
+[[ -x "$bin/home-manager" ]] || bin=$HOME/.local/state/nix/profiles/profile/bin
+export PATH="$bin:$PATH"
+tools=(git rg fd jq home-manager)
+if [[ $profile != minimal ]]; then tools+=(node pnpm rex claude codex); fi
+if [[ $profile == mobile ]]; then tools+=(java unzip); fi
+for tool in "${tools[@]}"; do
+  [[ -x "$bin/$tool" ]] || die "$tool が見つかりません。選択したプロファイルを確認してください。"
+done
+printf 'CLI: %s\n' "${tools[*]}"
+if [[ $profile == mobile ]]; then
+  export ANDROID_HOME="$HOME/.local/share/agent-nix/android-sdk"
+  unset JAVA_HOME ANDROID_SDK_ROOT ANDROID_AVD_HOME ANDROID_USER_HOME
+  export PATH="$ANDROID_HOME/cmdline-tools/20.0/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+  bash scripts/android-tools.sh "$mode"
+  bash scripts/android.sh "$mode"
+  if [[ $system == aarch64-darwin ]]; then
+    if [[ $mode == apply ]]; then bash scripts/apple.sh device; else bash scripts/apple.sh check-device; fi
+  fi
+fi
