@@ -1,0 +1,13 @@
+/result
+/result-*
+.direnv/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.keystore
+*.jks
+local.properties
+.DS_Store
