@@ -34,8 +34,10 @@ fi
 [[ -x "$build" ]] || die '正しい Xcode.app が /Applications にありません。管理者が既存の配置を確認してください。'
 if ! "$build" -checkFirstLaunchStatus; then
   [[ "$1" == apply && -t 0 ]] || die '管理者が対話端末から apple.sh apply を実行してください。'
-  # Only the fixed, Apple-signed Xcode binary is run under sudo.
-  /usr/bin/codesign --verify -R='anchor apple and identifier "com.apple.dt.Xcode"' "$app" ||
+  # Xcode installed by mas uses the Mac App Store signing certificate (Apple TN3127).
+  xcode_id='identifier "com.apple.dt.Xcode"'
+  app_store='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9]'
+  /usr/bin/codesign --verify -R="$xcode_id and (anchor apple or ($app_store))" "$app" ||
     die 'Xcode の署名を確認できません。'
   printf '%s\n' 'ライセンスの確認と初期セットアップを sudo で実行します。内容を読んで判断してください。'
   /usr/bin/sudo "$build" -license || die 'ライセンスの確認を完了できませんでした。'
