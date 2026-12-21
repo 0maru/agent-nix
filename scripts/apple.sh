@@ -11,7 +11,7 @@ case "$1" in
     printf '%s\n' \
       '管理者: 未導入なら mas install 497799835 で Xcode を取得します。' \
       '初期設定時は対話でライセンスを確認し、sudo で必要なコンポーネントを導入します。' \
-      '利用可能な iOS Simulator ランタイムがなければダウンロードします。' \
+      'iOS Simulator ランタイムが見つからない場合は scan-and-mount で再確認し、利用できるものがなければダウンロードします。' \
       '利用者: device で使用可能な iPhone を確認し、必要な場合だけ作成します。'
     exit 0 ;;
   apply|check|device|check-device) ;;
@@ -48,17 +48,22 @@ fi
 
 # Distinguish a failed CoreSimulator query from an empty list. Do not
 # download a multi-GB runtime just because the service is unreachable.
-ios_runtime() {
-  /usr/bin/xcrun simctl list runtimes -j | jq -r '
+refresh_ios_runtime() {
+  runtime=$(/usr/bin/xcrun simctl list runtimes -j | jq -r '
     [.runtimes[] | select(.isAvailable == true and
       (.identifier | startswith("com.apple.CoreSimulator.SimRuntime.iOS-")))]
     | sort_by(.version | split(".") | map(tonumber))
-    | last | .identifier // empty'
+    | last | .identifier // empty') || die 'iOS ランタイムを列挙できません。'
 }
-runtime=$(ios_runtime) || die 'iOS ランタイムを列挙できません。'
+refresh_ios_runtime
 if [[ -z "$runtime" && "$1" == apply ]]; then
-  "$build" -downloadPlatform iOS || die 'ランタイムを取得できませんでした。'
-  runtime=$(ios_runtime) || die 'iOS ランタイムを列挙できません。'
+  # An installed image may not be mounted yet. Downloading it again can fail as a duplicate.
+  /usr/bin/xcrun simctl runtime scan-and-mount || die 'Simulator ランタイムの再スキャンに失敗しました。'
+  refresh_ios_runtime
+  if [[ -z "$runtime" ]]; then
+    "$build" -downloadPlatform iOS || die 'ランタイムを取得できませんでした。'
+    refresh_ios_runtime
+  fi
 fi
 [[ -n "$runtime" ]] || die '利用可能な iOS ランタイムがありません。Xcode の設定でコンポーネントを確認してください。'
 printf 'iOS Simulator: %s\n' "$runtime"
