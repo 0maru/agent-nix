@@ -1,6 +1,6 @@
 # agent-nix
 
-Appleシリコン Mac と Ubuntu 24.04 LTS（x86_64）に、開発用 Agent の環境を構築します。管理者が端末共通のアプリを導入し、専用ユーザーが Nix と Home Manager で開発ツールを設定します。ログイン、VPN への参加、サービスの公開、ジョブの実行は行いません。
+Appleシリコン Mac と Ubuntu 24.04 LTS（x86_64）に、開発用 Agent の環境を構築します。管理者が端末共通のアプリと Nix を導入し、専用ユーザーが Nix と Home Manager で開発ツールを設定します。ログイン、VPN への参加、サービスの公開、ジョブの実行は行いません。
 
 ## 導入内容
 
@@ -15,7 +15,7 @@ Appleシリコン Mac と Ubuntu 24.04 LTS（x86_64）に、開発用 Agent の�
 | Android Emulator | API 35、Google APIs、arm64-v8a | API 35、Google APIs、x86_64 |
 | 1Password | デスクトップアプリと `op` | `op`。デスクトップアプリは `--desktop-with-1password` で追加 |
 
-`mobile` が既定です。最小限の環境だけを作る場合は管理者用のアプリ導入を省略できます。
+`mobile` が既定です。マルチユーザー構成の Nix を導入済みで `minimal` だけを使う場合は、管理者用のアプリ導入を省略できます。
 
 | Agent のプロファイル | 内容 |
 |---|---|
@@ -37,7 +37,7 @@ Home Manager は `home.nix` の設定から `~/.config/mise/config.toml` を生�
 ## 1. 準備する
 
 - 管理者と非管理者の `agent` を分けます。専用ユーザーのホームは Mac が `/Users/agent`、Linux が `/home/agent` です。sudo や Nix の `trusted-users` 権限を Agent に与えないでください。
-- [Nix](https://nix.dev/install-nix) をマルチユーザー構成で導入し、両方のログインシェルから利用可能にします。Mac は macOS 26 以降を想定しています。Xcode、Flutter、ブラウザ、エミュレーター用の空き容量を確保してください。
+- Mac は macOS 26 以降、Ubuntu は systemd を使用する環境を想定しています。Nix、Xcode、Flutter、ブラウザ、エミュレーター用の空き容量を確保してください。
 - 専用ユーザーに既存の mise 設定がある場合は内容を確認してください。Home Manager と競合したファイルは自動で上書きしません。
 - 各ユーザーが確認済みの同一コミットをそれぞれ取得し、リポジトリのルートで実行します。管理者が実行するコピーは Agent から書き換えられない場所に置きます。スクリプト全体を sudo で実行しないでください。
 
@@ -48,7 +48,7 @@ bash setup.sh admin plan
 bash setup.sh agent plan mobile
 ```
 
-## 2. 管理者が共通アプリを入れる
+## 2. 管理者が共通アプリと Nix を入れる
 
 両 OS とも管理者の対話端末で実行します。
 
@@ -56,6 +56,10 @@ bash setup.sh agent plan mobile
 bash setup.sh admin apply
 bash setup.sh admin check
 ```
+
+両 OS とも `admin apply` の最後に、Nix が未導入なら [Nix 公式インストーラー](https://nix.dev/manual/nix/stable/installation/installing-binary.html#multi-user-installation)の SHA-256 を検証し、`--daemon --no-channel-add` でマルチユーザー構成を導入します。ビルド用ユーザー、デーモン、共通のシェル設定、Mac では Nix Store 用の APFS ボリュームも作成されます。変更内容を確認して承認してください。
+
+既存の Nix は再利用します。`admin apply` と `admin check` はデーモンへの接続を確認します。接続できない場合や、`/nix` などが残っているのに Nix コマンドが見つからない場合は、既存環境を上書きせず停止します。`admin check` はインストールを行いません。
 
 Ubuntu では X11 または Wayland のセッション定義からデスクトップの有無を判定します。SSH からも同じ判定を行います。明示する場合は `plan`、`apply`、`check` に同じオプションを付けてください。デスクトップ環境自体は導入しません。
 
@@ -68,11 +72,11 @@ Ubuntu では X11 または Wayland のセッション定義からデスクト�
 
 - **Mac の準備**では Command Line Tools が必要な場合に Apple のインストール画面を開きます。完了後に `admin apply` を再実行してください。Git の取得に先に必要な場合は `xcode-select --install` で開始できます。`/opt/homebrew` がなければ [Homebrew](https://brew.sh/) の公式インストーラーの SHA-256 を検証してから起動します。
 - **Mac の Xcode** は [mas](https://github.com/mas-cli/mas) で取得します。初回は管理者が App Store で Xcode を「入手」してから再実行します。既存の `/Applications/Xcode.app` は再利用します。必要な場合は対話端末でライセンスを読み、初期セットアップを承認します。利用できる iOS ランタイムが見つからない場合は、`xcrun simctl runtime scan-and-mount` で既存のイメージを探してマウントし、一覧を再確認します。それでも見つからない場合に限り `xcodebuild -downloadPlatform iOS` で取得します。その後 SwiftLint を導入します。システム全体の `xcode-select` は変更しません。
-- **Ubuntu** では sudo で apt の署名鍵とリポジトリ、必要なライブラリを追加します。署名鍵のハッシュ不一致や既存設定との競合時は停止します。パッケージによりデーモンが起動する場合があります。KVM を利用できることと `agent` の `/dev/kvm` へのアクセスを確認してください。グループの変更は行いません。
+- **Ubuntu** では sudo で apt の署名鍵とリポジトリ、必要なライブラリを追加します。署名鍵のハッシュ不一致や既存設定との競合時は停止します。パッケージによりデーモンが起動する場合があります。KVM を利用できることと `agent` の `/dev/kvm` へのアクセスを確認してください。`agent` の所属グループは変更しません。
 
 ## 3. 専用ユーザーで適用する
 
-`agent` のログインシェルで実行します。Android SDK の利用規約は対話で確認します。インストール後の検査にはハードウェアアクセラレーションの確認が含まれます。
+Nix の導入後に `agent` のログインシェルを開き、以下を実行します。`agent` での Nix の再インストールや sudo は不要です。Android SDK の利用規約は対話で確認します。インストール後の検査にはハードウェアアクセラレーションの確認が含まれます。
 
 ```bash
 bash setup.sh agent apply mobile
@@ -99,7 +103,7 @@ emulator -list-avds
 
 - Tailscale への参加、Mac の拡張機能の許可、Apple Account と各アプリの認証は管理者が個別に行います。インストールだけでは再起動後の接続や GUI の利用は保証されません。FileVault の解除経路は別途確認してください。
 - 1Password の導入に個人のサインインは不要です。無人処理には別ユーザーと用途を限定した Service Account を用意し、トークンを Agent の環境変数、リポジトリ、Nix store や公開 CI に入れないでください。
-- Nix の依存は `flake.lock`、Rex の DMG、Android CLI tools と Ubuntu 版 ChatGPT の初期配布物は SHA-256 で固定します。Homebrew、apt、App Store、Google の SDK パッケージは別の更新経路です。配布終了やハッシュ変更時は公式の配布元を確認して更新します。
+- Nix の依存は `flake.lock`、Nix のインストーラー、Rex の DMG、Android CLI tools と Ubuntu 版 ChatGPT の初期配布物は SHA-256 で固定します。Homebrew、apt、App Store、Google の SDK パッケージは別の更新経路です。配布終了やハッシュ変更時は公式の配布元を確認して更新します。
 - Nix 部分の復旧には `home-manager generations` で正常な世代を確認し、対応する世代の `activate` を専用ユーザーで実行します。共通アプリ、SDK、AVD、認証状態は巻き戻りません。
 
 ## 検証

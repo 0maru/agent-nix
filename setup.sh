@@ -36,6 +36,8 @@ if [[ $role == admin ]]; then
     shift 2
     /bin/bash scripts/ubuntu.sh "$mode" "$@"
   fi
+  # Ubuntu installs curl, CA certificates and xz in the OS step above.
+  /bin/bash scripts/install-nix.sh "$mode"
   exit 0
 fi
 [[ $role == agent ]] || usage
@@ -54,6 +56,9 @@ fi
 [[ $(id -un) == agent && $HOME == "$expected_home" ]] || die "専用ユーザー agent と $expected_home が必要です。"
 export USER=agent
 if [[ $mode == apply ]]; then
+  # The current shell may predate the system-wide Nix installation.
+  export PATH="$PATH:/nix/var/nix/profiles/default/bin"
+  command -v nix >/dev/null || die 'Nix が見つかりません。管理者が bash setup.sh admin apply を実行してください。'
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   bash scripts/nix.sh build "$name" --out-link "$tmp/generation"
