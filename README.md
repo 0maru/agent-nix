@@ -67,7 +67,7 @@ Ubuntu では X11 または Wayland のセッション定義からデスクト�
 | `--desktop-with-1password` | ChatGPT と 1Password |
 
 - **Mac の準備**では Command Line Tools が必要な場合に Apple のインストール画面を開きます。完了後に `admin apply` を再実行してください。Git の取得に先に必要な場合は `xcode-select --install` で開始できます。`/opt/homebrew` がなければ [Homebrew](https://brew.sh/) の公式インストーラーの SHA-256 を検証してから起動します。
-- **Mac の Xcode** は [mas](https://github.com/mas-cli/mas) で取得します。初回は管理者が App Store で Xcode を「入手」してから再実行します。既存の `/Applications/Xcode.app` は再利用します。必要な場合は対話端末でライセンスを読み、初期セットアップを承認します。利用できる iOS ランタイムがなければ `xcodebuild -downloadPlatform iOS` が取得します。その後 SwiftLint を導入します。システム全体の `xcode-select` は変更しません。
+- **Mac の Xcode** は [mas](https://github.com/mas-cli/mas) で取得します。初回は管理者が App Store で Xcode を「入手」してから再実行します。既存の `/Applications/Xcode.app` は再利用します。必要な場合は対話端末でライセンスを読み、初期セットアップを承認します。利用できる iOS ランタイムが見つからない場合は、`xcrun simctl runtime scan-and-mount` で既存のイメージを探してマウントし、一覧を再確認します。それでも見つからない場合に限り `xcodebuild -downloadPlatform iOS` で取得します。その後 SwiftLint を導入します。システム全体の `xcode-select` は変更しません。
 - **Ubuntu** では sudo で apt の署名鍵とリポジトリ、必要なライブラリを追加します。署名鍵のハッシュ不一致や既存設定との競合時は停止します。パッケージによりデーモンが起動する場合があります。KVM を利用できることと `agent` の `/dev/kvm` へのアクセスを確認してください。グループの変更は行いません。
 
 ## 3. 専用ユーザーで適用する

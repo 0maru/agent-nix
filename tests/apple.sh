@@ -35,6 +35,10 @@ case "$cmd $*" in
   "xcodebuild -license") [[ -f approved ]] ;;
   "xcodebuild -runFirstLaunch") touch ready ;;
   "xcodebuild -downloadPlatform iOS") touch installed ;;
+  "xcrun simctl runtime scan-and-mount")
+    [[ ! -f scan-fails ]] || exit 1
+    if [[ -f unmounted ]]; then mv unmounted installed; fi
+    if [[ -f fail-recheck ]]; then touch broken; fi ;;
   "xcrun simctl list runtimes -j")
     [[ ! -f broken ]] || exit 1
     if [[ -f installed ]]; then
@@ -65,6 +69,7 @@ for tool in id uname mas sudo codesign xcrun; do ln -s fixture "$tool"; done
 run() { bash test.sh "$@" >output 2>&1 || { cat output >&2; exit 1; }; }
 reject() { if bash test.sh "$@" >output 2>&1; then cat calls output >&2; echo "unexpected success at line ${BASH_LINENO[0]}: $*" >&2; exit 1; fi; }
 run plan
+grep -q 'scan-and-mount' output
 reject unknown
 [[ ! -s calls ]]
 reject check
@@ -88,7 +93,9 @@ reject apply  # failed simctl must not start a download
 [[ -f ready && ! -f installed ]]
 rm broken
 reject check
-[[ ! -f installed ]]
+reject check-device
+reject device
+! grep -Eq '^xcrun simctl runtime scan-and-mount|^xcodebuild -downloadPlatform' calls || exit 1
 run apply
 grep -q 'iOS-18-10' output
 run check
@@ -99,6 +106,25 @@ run device
 run check-device
 run device
 grep -q 'test-udid' output
+[[ $(grep -c '^xcrun simctl runtime scan-and-mount' calls) == 1 ]]
 [[ $(grep -c '^mas ' calls) == 2 && $(grep -c '^xcodebuild -downloadPlatform iOS' calls) == 1 ]]
 [[ $(grep -c '^xcrun simctl create ' calls) == 1 && $(grep -c '^xcodebuild -runFirstLaunch' calls) == 1 ]]
+
+# An unmounted image should be rediscovered without another download.
+: > calls
+mv installed unmounted
+run apply
+grep -q 'iOS-18-10' output
+[[ $(grep -c '^xcrun simctl runtime scan-and-mount' calls) == 1 ]]
+
+# Neither a failed scan nor a failed recheck is evidence of a missing runtime.
+rm installed
+touch scan-fails
+reject apply
+grep -q '再スキャンに失敗' output
+rm scan-fails
+touch fail-recheck
+reject apply
+grep -q 'ランタイムを列挙できません' output
+! grep -q '^xcodebuild -downloadPlatform' calls || exit 1
 echo 'apple: offline tests passed'
