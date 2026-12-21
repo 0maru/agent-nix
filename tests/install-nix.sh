@@ -10,7 +10,7 @@ mkdir -p bin scripts tmp home etc/nix
 for tool in bash cp dirname ln mkdir mktemp rm rmdir shasum; do
   ln -s "$(command -v "$tool")" "bin/$tool"
 done
-for step in mac apple ubuntu profile; do
+for step in mac-power mac apple ubuntu profile; do
   cat > "scripts/$step.sh" <<'MOCK'
 echo "$0 $*" >> calls
 MOCK
@@ -74,6 +74,7 @@ reject() { if setup "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }
 
 export os=Darwin account=admin
 run admin plan
+grep -q '^scripts/mac-power.sh plan$' calls
 grep -q 'マルチユーザー' output
 reject admin check
 reject admin apply  # no interactive terminal
@@ -102,7 +103,9 @@ for marker in decline incomplete; do
 done
 : > calls
 NIX_INSTALLER_YES=1 run admin apply
+grep -q '^scripts/mac-power.sh apply$' calls
 run admin check
+grep -q '^scripts/mac-power.sh check$' calls
 run admin apply
 touch offline
 reject admin check
@@ -125,5 +128,6 @@ touch legacy
 run admin check --headless
 grep -q 'store ping$' calls
 grep -q '^scripts/ubuntu.sh apply --headless$' calls
+! grep -q '^scripts/mac-power.sh ' calls || exit 1
 [[ $(grep -c '^install ' calls) == 1 ]]
 echo 'Nix: offline tests passed'

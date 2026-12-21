@@ -29,6 +29,7 @@ if [[ $role == admin ]]; then
   if [[ $system == aarch64-darwin ]]; then
     [[ $# == 2 ]] || usage
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
+    /bin/bash scripts/mac-power.sh "$mode"
     /bin/bash scripts/mac.sh "$mode"
     /bin/bash scripts/apple.sh "$mode"
     /bin/bash scripts/mac.sh "$mode" --after-xcode

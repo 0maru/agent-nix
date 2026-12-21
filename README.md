@@ -57,6 +57,10 @@ bash setup.sh admin apply
 bash setup.sh admin check
 ```
 
+Mac では `admin apply` の最初に、電源接続中の本体の自動スリープを無効にします（`pmset -c sleep 0`）。画面の消灯時間とバッテリー駆動時の設定は変えません。
+
+[電源接続時の起動に対応する Mac](https://support.apple.com/ja-jp/125517) では「常に」を選択します（`pmset -c autorestartatconnect 1`）。`pmset -g cap` の AC Power にこの項目がない場合は、その旨を表示して起動設定を変えずに続行します。`admin check` で設定を検証できます。電源設定だけを確認するには `pmset -g custom` の AC Power 欄を見てください。
+
 両 OS とも `admin apply` の最後に、Nix が未導入なら [Nix 公式インストーラー](https://nix.dev/manual/nix/stable/installation/installing-binary.html#multi-user-installation)の SHA-256 を検証し、`--daemon --no-channel-add` でマルチユーザー構成を導入します。ビルド用ユーザー、デーモン、共通のシェル設定、Mac では Nix Store 用の APFS ボリュームも作成されます。変更内容を確認して承認してください。
 
 既存の Nix は再利用します。`admin apply` と `admin check` はデーモンへの接続を確認します。接続できない場合や、`/nix` などが残っているのに Nix コマンドが見つからない場合は、既存環境を上書きせず停止します。`admin check` はインストールを行いません。
