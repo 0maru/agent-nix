@@ -20,6 +20,8 @@ case "$cmd $*" in
   'uname -s') echo Darwin ;;
   'uname -m') echo arm64 ;;
   'id -un') echo admin ;;
+  'sysctl -n hw.model') echo "$test_model" ;;
+  'sw_vers -productVersion') echo "$test_version" ;;
   'pmset -g cap')
     [[ ! -f broken ]] || exit 1
     printf 'Capabilities for AC Power:\n sleep\n displaysleep\n autorestart\n'
@@ -39,11 +41,12 @@ case "$cmd $*" in
 esac
 MOCK
 chmod +x fixture
-for tool in uname id pmset sudo; do ln -s fixture "$tool"; done
+for tool in uname id sysctl sw_vers pmset sudo; do ln -s fixture "$tool"; done
 run() { bash test.sh "$@" >output 2>&1 || { cat output calls >&2; exit 1; }; }
 reject() { if bash test.sh "$@" >output 2>&1; then echo "unexpected success: $*" >&2; exit 1; fi; }
 
 : > calls
+export test_model=Mac16,10 test_version=26.5
 echo 10 > timer
 echo 0 > boot
 run plan
@@ -73,8 +76,29 @@ run check
 [[ $(grep -c '^sudo ' calls) == 1 && $(cat boot) == 0 ]]
 rm legacy
 
+# Mac mini (2023, M2 Pro) on 26.7.4 lists the flag in both cap and custom.
+# It supports power-failure recovery only. Never try to set the other flag.
+for spec in 'Mac14,12 26.7.4' 'Mac16,10 26.4.1' 'unknown 27.0'; do
+  read -r test_model test_version <<< "$spec"
+  : > calls
+  echo 10 > timer
+  run apply
+  grep -q '起動設定を変更しません' output
+  run check
+  [[ $(grep -c '^sudo ' calls) == 1 && $(cat timer) == 0 && $(cat boot) == 0 ]]
+done
+
+for test_model in Mac15,14 Mac16,2 Mac17,16 Mac18,5; do
+  test_version=27.0
+  echo 0 > boot
+  run apply
+  run check
+  [[ $(cat boot) == 1 ]]
+done
+
 # Check must catch an unset startup flag. A successful no-op write must also fail.
 : > calls
+echo 0 > boot
 reject check
 ! grep -q '^sudo ' calls || exit 1
 touch ignored

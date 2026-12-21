@@ -23,6 +23,25 @@ ac_profile() {
     ac && NF >= 2 { print $1, $2 }'
 }
 
+# Even "pmset -g cap" lists this flag on some older Macs (e.g. Mac14,12).
+# Match Apple's supported models only: https://support.apple.com/125517
+supports_start_on_connect() {
+  local version major minor model
+  grep -Fxq autorestartatconnect <<< "$capabilities" || return 1
+  version=$(sw_vers -productVersion) || return 1
+  IFS=. read -r major minor _ <<< "$version"
+  [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]] || return 1
+  (( major > 26 || (major == 26 && minor >= 5) )) || return 1
+
+  model=$(sysctl -n hw.model) || return 1
+  case "$model" in
+    Mac16,10|Mac16,11|Mac17,16|Mac18,5) return 0 ;; # Mac mini
+    Mac15,14|Mac16,9|Mac17,14|Mac17,15) return 0 ;; # Mac Studio
+    Mac16,2|Mac16,3|Mac18,3|Mac18,4) return 0 ;; # iMac
+    *) return 1 ;;
+  esac
+}
+
 ensure_setting() {
   local key=$1 target=$2
   if ! grep -Fxq "$key $target" <<< "$settings"; then
@@ -40,8 +59,8 @@ settings=$(ac_profile custom) || die '電源設定を取得できませんでし
 grep -Eq '^sleep [0-9]+$' <<< "$settings" || die 'AC Power のスリープ設定を確認できません。'
 ensure_setting sleep 0
 # "autorestart" only covers recovery from a power failure.
-if grep -Fxq autorestartatconnect <<< "$capabilities"; then
+if supports_start_on_connect; then
   ensure_setting autorestartatconnect 1
 else
-  printf '%s\n' 'この Mac では pmset で電源接続時の自動起動を設定できないため、起動設定を変更しません。' >&2
+  printf '%s\n' 'この Mac では電源接続時の自動起動への対応を確認できないため、起動設定を変更しません。' >&2
 fi
