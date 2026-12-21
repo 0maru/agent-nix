@@ -25,7 +25,10 @@ case "$cmd $*" in
     [[ ! -f signed-out ]] || exit 1
     mkdir -p "$DEVELOPER_DIR/usr/bin"
     ln -s "$tmp/fixture" "$DEVELOPER_DIR/usr/bin/xcodebuild" ;;
-  "codesign --verify "*) [[ ! -f unsigned ]] ;;
+  "codesign --verify "*)
+    # Pin the grouping so both signing paths require Xcode's identifier.
+    requirement='-R=identifier "com.apple.dt.Xcode" and (anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9]))'
+    [[ $# == 3 && $2 == "$requirement" && $3 == "$tmp/Xcode.app" && ! -f unsigned ]] ;;
   "sudo "*) "$@" ;;
   "xcodebuild -version") echo 'Xcode test' ;;
   "xcodebuild -checkFirstLaunchStatus") [[ -f ready ]] ;;
@@ -74,9 +77,11 @@ reject apply  # no terminal
 [[ -d Xcode.app && ! -f ready ]]
 touch terminal unsigned
 reject apply
+grep -q 'Xcode の署名' output
 ! grep -q '^sudo ' calls || exit 1
 rm unsigned
 reject apply  # license declined
+grep -q '^xcodebuild -license$' calls
 [[ ! -f ready ]]
 touch approved broken
 reject apply  # failed simctl must not start a download
